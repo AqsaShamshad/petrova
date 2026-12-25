@@ -4,7 +4,7 @@ import StepFour from "@/components/doctor-signup/StepFour";
 import StepOne from "@/components/doctor-signup/StepOne";
 import StepThree from "@/components/doctor-signup/StepThree";
 import StepTwo from "@/components/doctor-signup/StepTwo";
-import axios from "axios";
+import axios from "axios"; 
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 import { useForm, FormProvider } from "react-hook-form";
