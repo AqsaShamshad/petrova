@@ -36,7 +36,3 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
-# Environment variables
-.env
-.env.*
-!.env.example
