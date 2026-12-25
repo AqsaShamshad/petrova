@@ -1,0 +1,468 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  DOCTOR
+  ADMIN
+  SELLER
+  DOCTOR_PENDING
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum SellerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum DoctorPaymentStatus {
+  PENDING_PAYMENT
+  PAID
+}
+
+enum DoctorProfileStatus {
+  PENDING_VERIFICATION
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                        String        @id @default(auto()) @map("_id") @db.ObjectId
+  name                      String
+  username                  String        @unique
+  email                     String        @unique
+  password                  String?
+  mobile                    String?
+  avatar                    String?       @default("https://res.cloudinary.com/dayo1mpv0/image/upload/v1683686792/default/profile.jpg")
+  bio                       String?       @default("")
+  site                      String?       @default("")
+  currentStep               Int?
+  role                      Role          @default(USER)
+  isEmailVerified           Boolean       @default(false)
+  sellerStatus              SellerStatus? @default(PENDING)
+  products                  Product[]     @relation("UserProducts") // Seller's products
+  cartItem                 CartItem[]
+  order                     Order[]
+  forgotPasswordToken       String?
+  forgotPasswordTokenExpiry DateTime?
+  verifyToken               String?
+  verifyTokenExpiry         DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  posts   Post[]
+  comment Comment[]
+  replies Reply[]
+  saved   SavedPost[]
+
+  followerIDs  String[] @db.ObjectId
+  followingIDs String[] @db.ObjectId
+  tagId        String[] @db.ObjectId
+
+  follower      User[] @relation("UserFollows", fields: [followerIDs], references: [id])
+  following     User[] @relation("UserFollows", fields: [followingIDs], references: [id])
+  followingTags Tag[]  @relation(fields: [tagId], references: [id])
+
+  doctorProfile DoctorProfile?
+
+  @@map("users")
+}
+
+model DoctorProfile {
+  id                   String               @id @default(auto()) @map("_id") @db.ObjectId
+  userId               String               @unique @db.ObjectId
+  user                 User                 @relation(fields: [userId], references: [id])
+  name                 String
+  mobile               String
+  email                String
+  location             String?
+  yearsExperience      Int
+  services             String[]
+  category             String
+  verificationStatus   VerificationStatus   @default(PENDING)
+  bankAccount          String?
+  qualifications       Qualification[]
+  experiences          Experience[]
+  availabilities       Availability[]
+  onlineAvailabilities OnlineAvailability[]
+  documents            DegreeImage[]
+  reviews              Review[]
+
+  profileStatus    DoctorProfileStatus @default(PENDING_VERIFICATION)
+  paymentStatus    DoctorPaymentStatus @default(PENDING_PAYMENT)
+  registrationFee  Float?
+  paymentNarration String?
+  commissionRate   Float?
+
+  // ✅ must be lowercase field name
+  bookings Booking[] @relation("DoctorBookings")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([location])
+  @@index([category])
+  @@index([verificationStatus])
+    @@index([verificationStatus, createdAt])
+
+  @@map("doctor_profiles")
+}
+
+model Booking {
+  id             String        @id @default(auto()) @map("_id") @db.ObjectId
+  doctorId       String        @db.ObjectId
+  doctor         DoctorProfile @relation("DoctorBookings", fields: [doctorId], references: [id])
+  availabilityId String?       @db.ObjectId
+  availability   Availability? @relation("AvailabilityBookings", fields: [availabilityId], references: [id])
+  fee            Int
+  phone          String
+  patientName    String
+  slotStart      DateTime
+  slotEnd        DateTime?
+  type           BookingType
+  status         BookingStatus @default(PAYMENT_PENDING)
+  holdExpiresAt  DateTime?
+  paymentMethod  PaymentMethod? @default(MANUAL)
+  confirmedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // 🔹 New relation for payment tracking
+  payment Payment?
+  @@index([doctorId, slotStart, status])
+  @@map("bookings")
+}
+
+model Payment {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  bookingId String        @unique @db.ObjectId
+  booking   Booking       @relation(fields: [bookingId], references: [id])
+
+  method    PaymentMethod
+  status    PaymentStatus @default(PENDING)
+  amount    Int
+  currency  String        @default("PKR")
+  receiptUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("payments")
+}
+
+enum PaymentStatus {
+  NONE
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+// Degrees
+model Qualification {
+  id       String        @id @default(auto()) @map("_id") @db.ObjectId
+  doctorId String        @db.ObjectId
+  doctor   DoctorProfile @relation(fields: [doctorId], references: [id])
+
+  degree      String
+  institution String
+
+  images DegreeImage[]
+
+  @@map("qualifications")
+}
+
+model DegreeImage {
+  id              String         @id @default(auto()) @map("_id") @db.ObjectId
+  qualificationId String?        @db.ObjectId
+  qualification   Qualification? @relation(fields: [qualificationId], references: [id])
+
+  doctorId String        @db.ObjectId
+  doctor   DoctorProfile @relation(fields: [doctorId], references: [id])
+
+  url        String
+  uploadedAt DateTime @default(now())
+
+  @@map("degree_images")
+}
+
+// Work history
+model Experience {
+  id       String        @id @default(auto()) @map("_id") @db.ObjectId
+  doctorId String        @db.ObjectId
+  doctor   DoctorProfile @relation(fields: [doctorId], references: [id])
+
+  designation String
+  workplace   String
+  startYear   Int?
+  endYear     Int?
+
+  @@map("experiences")
+}
+
+model Availability {
+  id         String        @id @default(auto()) @map("_id") @db.ObjectId
+  days       String[]
+  startTime  String
+  endTime    String
+  fee        Int
+  address    String
+  clinicName String?
+  doctorId   String        @db.ObjectId
+  doctor     DoctorProfile @relation(fields: [doctorId], references: [id])
+  reviews    Review[]
+  bookings   Booking[]     @relation("AvailabilityBookings")
+}
+
+model OnlineAvailability {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  days      String[]
+  startTime String
+  endTime   String
+  fee       Int
+  doctorId  String        @db.ObjectId
+  doctor    DoctorProfile @relation(fields: [doctorId], references: [id])
+}
+
+model Review {
+  id             String        @id @default(auto()) @map("_id") @db.ObjectId
+  doctorId       String        @db.ObjectId
+  doctor         DoctorProfile @relation(fields: [doctorId], references: [id])
+  availabilityId String?       @db.ObjectId
+  availability   Availability? @relation(fields: [availabilityId], references: [id])
+  satisfied            Boolean
+  waitTime             String
+  consultTime          String
+  environmentSatisfied Boolean
+  staffSatisfied       Boolean
+  diagnosisSatisfied   Boolean
+  processEasy          Boolean
+  story                String
+  anonymous            Boolean
+  submittedAt          DateTime @default(now())
+}
+
+// ── ENUMS ────────────────────────────────────────────────────────────────────
+enum BookingType {
+  ONLINE
+  CLINIC
+  HOME
+}
+
+enum BookingStatus {
+  PAYMENT_PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  MANUAL
+  CASH
+}
+
+enum PostType {
+  DRAFT
+  PUBLISHED
+}
+
+model Post {
+  id        String      @id @default(auto()) @map("_id") @db.ObjectId
+  title     String
+  path      String?
+  image     String?
+  content   Json?
+  author    User        @relation(fields: [authorId], references: [id])
+  authorId  String      @db.ObjectId
+  tags      Tag[]       @relation(fields: [tagId], references: [id])
+  tagId     String[]    @db.ObjectId
+  comments  Comment[]
+  views     Int         @default(0)
+  type      PostType
+  category  String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  saved     SavedPost[]
+}
+
+model SavedPost {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String   @db.ObjectId
+  post      Post     @relation(fields: [postId], references: [id])
+  postId    String   @db.ObjectId
+  createdAt DateTime @default(now())
+}
+
+model Comment {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  content   String
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  String   @db.ObjectId
+  post      Post     @relation(fields: [postId], references: [id])
+  postId    String   @db.ObjectId
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  replies   Reply[]
+}
+
+model Reply {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  content   String
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  String   @db.ObjectId
+  comment   Comment  @relation(fields: [commentId], references: [id])
+  commentId String   @db.ObjectId
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Tag {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  label       String
+  value       String
+  description String
+  color       String
+  User        User[]   @relation(fields: [userId], references: [id])
+  userId      String[] @db.ObjectId
+  Post        Post[]   @relation(fields: [postId], references: [id])
+  postId      String[] @db.ObjectId
+}
+
+model FcmToken {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  token     String   @unique
+  userId    String?
+  role      String
+  createdAt DateTime @default(now())
+}
+
+// ----------------------
+// CATEGORY MODEL
+// ----------------------
+
+// ----------------------
+// PRODUCT MODEL
+// ----------------------
+model Product {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  slug        String   @unique
+  description String
+  price       Float
+  stock       Int      @default(0)
+  image       String?
+  isActive    Boolean  @default(true)
+
+  // Foreign keys
+  sellerId   String @db.ObjectId
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  seller     User        @relation("UserProducts", fields: [sellerId], references: [id])
+  orderItems OrderItem[]
+  cartItems  CartItem[]
+
+  @@map("products")
+}
+
+// ----------------------
+// CART ITEM MODEL
+// ----------------------
+model CartItem {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String @db.ObjectId
+  productId String @db.ObjectId
+  quantity  Int    @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([userId, productId])
+  @@map("cart_items")
+}
+
+// ----------------------
+// ORDER MODEL
+// ----------------------
+model Order {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  orderNumber String      @unique
+  userId      String      @db.ObjectId
+  totalAmount Float
+  status      OrderStatus @default(PENDING)
+
+  shippingName    String
+  shippingPhone   String
+  shippingAddress String
+  notes           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user  User        @relation(fields: [userId], references: [id])
+  items OrderItem[]
+
+  @@map("orders")
+}
+
+// ----------------------
+// ORDER ITEM MODEL
+// ----------------------
+model OrderItem {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  orderId   String @db.ObjectId
+  productId String @db.ObjectId
+  quantity  Int
+  price     Float
+
+  productName  String
+  productImage String?
+  sellerId     String  @db.ObjectId
+
+  createdAt DateTime @default(now())
+
+  // Relations
+  order   Order   @relation(fields: [orderId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
